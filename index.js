@@ -191,5 +191,4 @@ async function StartCommandAssembler(port, maxp) {
 
 //test stuff
 // curl --json "{\"test\":\"curl\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
-// curl --json '{"playerlimit":3,"ishidden":true,"serverpassword":"chloe"}' http://51.210.247.99:4520/DSCM/post/RegisterServer
-// curl -v -X POST "http://51.210.247.99:4520/DSCM/post/RegisterServer" -H "Content-Type: application/json" -d '{"playerlimit":3,"ishidden":true,"serverpassword":"chloe"}'
+// curl.exe --json "{\"playerlimit\":3,\"ishidden\":true,\"serverpassword\":\"chloe\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
