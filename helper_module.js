@@ -1,4 +1,4 @@
-export function boolTranslation(val, forfalse, fortrue) {
+function boolTranslation(val, forfalse, fortrue) {
   if(val)
   {
     return fortrue;

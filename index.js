@@ -3,6 +3,7 @@ const nodeproc = require("node:child_process");
 require("dotenv").config()
 const json = require("json");
 const helper_module = require("./helper_module");
+const { error } = require("node:console");
 
 // const testcmd = nodeproc.spawn("ls", ['-lh', '/usr']);
 // testcmd.stdout.on('data', (data) => {
@@ -17,21 +18,17 @@ const defaultroute = "/DSCM/"; //DO NOT change!
 const defaultpostroute = defaultroute+'post/';
 const defaultgetroute = defaultroute+'get/';
 const pathtodefaultserverpackage = process.env.PATHTODEFAULTSERVERPACKAGE;
-let RegisteredServers = []
-
-
-
 let DefaultServerObject =
 {
-    "servername":"NULL",
-    "serverport":"6767",
-    "serverip":"127.0.0.1",
-    "playerlist":["bob"],
-    "playerlimit":1,
+    "servername":null,
+    "serverport":null,
+    "playerlist":[null],
+    "playerlimit":null,
     "serverpassword":null,
-    "ishidden":false
+    "ishidden":false,
+    "serverslotused":false
 }
-
+let RegisteredServers;
 
 
 webapp.use(express.json()) 
@@ -41,64 +38,124 @@ webapp.use(express.json())
 
 webapp.get(defaultgetroute+"ServerList", (req, res) => {
     res.status(200);
-    res.send("be");
+    res.send(RegisteredServers);
 });
 
 
-function paramChecker()
-{
 
+
+const baseservername = process.env.DEDICATED_SERVER_NAME;
+async function ServerNameGenerator()
+{
+    return baseservername+RegisteredServers.length();
+}
+async function ServerPortFetcher() {
+    let currport = process.env.SERVER_PORT_RANGE_MIN;
+    RegisteredServers.forEach(element => {
+        if(element.serverport != null)
+        {
+            currport++;
+        }
+        else{
+            return currport;
+        }
+    });
+}
+async function PushNewServerObject(obj) {
+    try{
+        RegisteredServers.forEach(element => {
+            if(element.serverslotused == false)
+            {
+                element = obj;
+                return true;
+            }
+        })
+        throw new Error("NO PLACE FOUND SMH???");
+    } catch(error){
+        console.error(error);
+        return false;
+    }
+}
+async function CheckForAvailableSlot() {
+    RegisteredServers.forEach(element => {
+        if(element.serverslotused == false)
+        {
+            return true;
+        }
+    })
+    return false;
 }
 
 
 
+/**
+ * 
+ * @param {Request} req 
+ * @param {Response} res 
+ */
 async function ServerRequestChecker(req, res) {
+try {
     let newserverrequest = DefaultServerObject;
-    if(RegisteredServers.length() < process.env.MAX_ALLOWED_SERVERS)
+    console.log(RegisteredServers.length < process.env.MAX_ALLOWED_SERVERS);
+    if(await CheckForAvailableSlot)
     {
-        if(req.body.playerlimit <= process.env.MAX_ALLOWED_PLAYERS_PER_SERVER && req.body.playerlimit > 0 && typeof req.body.playerlimit === "bigint")
+        if(req.body.playerlimit <= Number(process.env.MAX_ALLOWED_PLAYERS_PER_SERVER) && req.body.playerlimit > 0 && typeof req.body.playerlimit === "bigint")
         {
             if(typeof req.body.ishidden != "boolean")
             {
                 req.body.ishidden == false;
             }
+            if(typeof req.body.serverpassword != "string")
+            {
+                res.send("ERROR:: ILLEGAL PASSWORD!")
+                res.sendStatus(500);
+                throw new Error("ERROR:: ILLEGAL PASSWORD!");
+            }
 
             newserverrequest.playerlimit = req.body.playerlimit;
             newserverrequest.ishidden = req.body.ishidden;
-            newserverrequest.servername = "todo namegenerator";
+            newserverrequest.serverport = await ServerPortFetcher();
+            newserverrequest.servername = await ServerNameGenerator();
             newserverrequest.serverpassword = req.body.serverpassword;
+
+            if(await PushNewServerObject(newserverrequest))
+            {
+                res.send("OK!")
+                res.sendStatus(200);
+            }
+            else{
+                res.send("ERROR:: NO PLACE FOUND SMH???")
+            }
+
         }
         else {
             res.send("ERROR:: REQUESTED PLAYER LIMIT NOT ALLOWED!")
             res.sendStatus(500);
+            throw new Error("ERROR:: REQUESTED PLAYER LIMIT NOT ALLOWED!");
         }
     }
     else{
         res.send("ERROR:: SERVER LIMIT REACHED!")
         res.sendStatus(500);
+        throw new Error("ERROR:: SERVER LIMIT REACHED!");
     }
+
+} catch(error){
+    console.error("server registration failure: "+error);
 }
-webapp.post(defaultpostroute+"RequestServer", (req, res) => {
+}
+webapp.post(defaultpostroute+"RegisterServer", (req, res) => {
+    console.warn("interact!")
     ServerRequestChecker(req, res);
 });
 
 
 
-
-// webapp.post(defaultpostroute, function (req, res) {
-//     console.log("yararara: " + req.path);
-//     if(req.path == defaultpostroute+'ServerReports')
-//     {
-//         console.log(req.body);
-//         res.sendStatus(200);
-//     }
-// });
-
-
-
-
 webapp.listen(port, ()=>{
-    console.log(`Example app listening on port 127.0.0.1:${port}${defaultroute}`)
+    RegisteredServers = new Array(Number(process.env.MAX_ALLOWED_SERVERS)).fill(DefaultServerObject);
+
+
+    console.log(`DSCM listening on port 127.0.0.1:${port}${defaultroute}`)
 })
 
 
@@ -123,7 +180,7 @@ async function StartCommandAssembler(port, maxp) {
 }
 
 
-StartCommandAssembler(7001, 10)
+// StartCommandAssembler(7001, 10)
 
 
 
@@ -134,3 +191,5 @@ StartCommandAssembler(7001, 10)
 
 //test stuff
 // curl --json "{\"test\":\"curl\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
+// curl --json '{"playerlimit":3,"ishidden":true,"serverpassword":"chloe"}' http://51.210.247.99:4520/DSCM/post/RegisterServer
+// curl -v -X POST "http://51.210.247.99:4520/DSCM/post/RegisterServer" -H "Content-Type: application/json" -d '{"playerlimit":3,"ishidden":true,"serverpassword":"chloe"}'
