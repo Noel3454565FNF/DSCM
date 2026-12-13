@@ -38,33 +38,42 @@ webapp.use(express.json())
 
 webapp.get(defaultgetroute+"ServerList", (req, res) => {
     res.status(200);
-    let atleastone = false;
-    let ReturnedList = new Array(0)
-    RegisteredServers.forEach(element => {
-        if(element.serverslotused)
+    let ReturnedList = [];
+    RegisteredServers.forEach((element, i) => {
+        if(element.ishidden == false && element.serverslotused)
         {
-            ReturnedList.push(element);
-            atleastone = true;
+            ReturnedList.push({
+                servername: element.servername,
+                serverport: element.serverport,
+                playerlist: element.playerlist,
+                playerlimit: element.playerlimit,
+            });
         }
     });
 
-
-   res.send(ReturnedList);
+    console.log(RegisteredServers)
+   res.json(ReturnedList);
 });
 
 
 
 
-async function PushNewServerObject(obj) {
+async function PushNewServerObject(playerlimit, hidden, pssd) {
     try{
         let val = false
         RegisteredServers.forEach(element => {
+            // console.log(element)
             if(element.serverslotused == false && val == false)
             {
                 val = true;
                 element.serverslotused = true;
                 console.log("place found!");
-                element = obj;
+                element.playerlimit = playerlimit;
+                element.serverpassword = pssd;
+                element.ishidden = hidden;
+            }
+            else {
+
             }
         })
         if(val)
@@ -80,13 +89,15 @@ async function PushNewServerObject(obj) {
     }
 }
 async function CheckForAvailableSlot() {
+    let val = false;
     RegisteredServers.forEach(element => {
         if(element.serverslotused == false)
         {
-            return true;
+            val = true;
+            return false;
         }
     })
-    return false;
+    return val;
 }
 
 
@@ -99,7 +110,6 @@ const PLAYER_PER_SERVER_LIMIT = Number(process.env.MAX_ALLOWED_PLAYERS_PER_SERVE
  */
 async function ServerRequestChecker(req, res) {
 try {
-    let newserverrequest = DefaultServerObject;
     if(await CheckForAvailableSlot)
     {
         if((req.body.playerlimit <= PLAYER_PER_SERVER_LIMIT) && (0 < req.body.playerlimit) && (typeof req.body.playerlimit === "number"))
@@ -115,16 +125,9 @@ try {
                 throw new Error("ERROR:: ILLEGAL PASSWORD!");
             }
 
-            newserverrequest.playerlimit = req.body.playerlimit;
-            newserverrequest.ishidden = req.body.ishidden; 
-            // newserverrequest.serverport = await ServerPortFetcher(); PORT ARE PRE-GIVEN!
-            // newserverrequest.servername = await ServerNameGenerator();
-            newserverrequest.serverpassword = req.body.serverpassword;
-
-            if(await PushNewServerObject(newserverrequest))
+            if(await PushNewServerObject(req.body.playerlimit, req.body.ishidden, req.body.serverpassword))
             {
                 res.send("OK!")
-                console.log(newserverrequest);
                 // res.sendStatus(200);
             }
             else{
@@ -149,22 +152,36 @@ try {
 }
 }
 webapp.post(defaultpostroute+"RegisterServer", (req, res) => {
-    console.warn("interact!")
+    // console.log(req.socket.remotePort);
     ServerRequestChecker(req, res);
 });
+webapp.post(defaultpostroute+"UnregisterServer", (req, res) => {
+
+})
 
 
 
 webapp.listen(port, ()=>{
-    RegisteredServers = new Array(Number(process.env.MAX_ALLOWED_SERVERS)).fill(DefaultServerObject);
+    RegisteredServers = Array.from({
+        length: Number(process.env.MAX_ALLOWED_SERVERS)},
+    () => ({
+        "servername":null,
+        "serverport":null,
+        "playerlist":[null],
+        "playerlimit":null,
+        "serverpassword":null,
+        "ishidden":false,
+        "serverslotused":false
+    }))
+
     const baseservername = process.env.DEDICATED_SERVER_NAME;
     let currport = 0;
-    RegisteredServers.forEach(element => {
+    RegisteredServers.forEach((element, num, arr) => {
         element.serverport = currport+Number(process.env.SERVER_PORT_RANGE_MIN);
         element.servername = baseservername+currport;
+        // console.log(element.servername + " | " + element.serverport)
         currport++;
     });
-
 
     console.log(`DSCM listening on port 127.0.0.1:${port}${defaultroute}`)
 })
@@ -203,3 +220,4 @@ async function StartCommandAssembler(port, maxp) {
 //test stuff
 // curl --json "{\"test\":\"curl\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
 // curl.exe --json "{\"playerlimit\":3,\"ishidden\":true,\"serverpassword\":\"chloe\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
+// http://51.210.247.99:4520/DSCM/get/ServerList
