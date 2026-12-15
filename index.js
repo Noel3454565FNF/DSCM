@@ -4,6 +4,7 @@ require("dotenv").config()
 const json = require("json");
 const helper_module = require("./helper_module");
 const { error } = require("node:console");
+const fs = require("node:fs")
 
 // const testcmd = nodeproc.spawn("ls", ['-lh', '/usr']);
 // testcmd.stdout.on('data', (data) => {
@@ -18,17 +19,10 @@ const defaultroute = "/DSCM/"; //DO NOT change!
 const defaultpostroute = defaultroute+'post/';
 const defaultgetroute = defaultroute+'get/';
 const pathtodefaultserverpackage = process.env.PATHTODEFAULTSERVERPACKAGE;
-let DefaultServerObject =
-{
-    "servername":null,
-    "serverport":null,
-    "playerlist":[null],
-    "playerlimit":null,
-    "serverpassword":null,
-    "ishidden":false,
-    "serverslotused":false
-}
 let RegisteredServers;
+async function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
 
 webapp.use(express.json()) 
@@ -51,41 +45,70 @@ webapp.get(defaultgetroute+"ServerList", (req, res) => {
         }
     });
 
-    console.log(RegisteredServers)
    res.json(ReturnedList);
 });
 
 
 
+function StartCommandAssembler(port, maxp) {
+    const array = JSON.parse(process.env.START_COMMAND);
+    const array2 = JSON.parse(process.env.START_COMMAND_PARAMS);
+    let finalargs = [];
+    let argcount = 0;
+    array.forEach(element => {
+        element = element.replace("%port%", port);
+        element = element.replace("%maxp%", maxp);
+
+        if(element.search("%arg"+argcount+"%"))
+        {
+            element = element.replace("%arg"+argcount+"%", array2[argcount])
+            argcount++;
+        }
+        finalargs.push(element);
+    });
+    return finalargs;
+}
 
 async function PushNewServerObject(playerlimit, hidden, pssd) {
     try{
-        let val = false
+        let response = {
+            "success":false,
+            "process":null
+        }
         RegisteredServers.forEach(element => {
             // console.log(element)
-            if(element.serverslotused == false && val == false)
+            if(element.serverslotused == false && response.success == false)
             {
-                val = true;
+                let cmd = StartCommandAssembler(element.serverport, playerlimit);
+                response.success = true;
                 element.serverslotused = true;
-                console.log("place found!");
                 element.playerlimit = playerlimit;
                 element.serverpassword = pssd;
                 element.ishidden = hidden;
+                console.log("./"+element.servername+"/"+process.env.SERVER_RUNNABLE+" "+cmd);
+                element.serverprocess = nodeproc.spawn("./"+element.servername+"/"+process.env.SERVER_RUNNABLE,cmd, {cwd:wdir}).on('exit', (exit) =>{ console.error("im leaving cro: "+exit)})
+                response.process = element.serverprocess;
+                // element.serverprocess.stderr.on("data", (data) =>{
+                //     console.log("error recorded at:\n "+data.toString());
+                // })
+                // element.serverprocess.stdout.on("data", (data) =>{
+                //     console.log("info recorded at:\n "+data.toString());
+                // })
             }
             else {
 
             }
         })
-        if(val)
+        if(response.success)
         {
-            return true;
+            return response;
         }
         else {
             throw new Error("NO PLACE FOUND SMH???");
         }
     } catch(error){
         console.error(error);
-        return false;
+        return response;
     }
 }
 async function CheckForAvailableSlot() {
@@ -125,9 +148,21 @@ try {
                 throw new Error("ERROR:: ILLEGAL PASSWORD!");
             }
 
-            if(await PushNewServerObject(req.body.playerlimit, req.body.ishidden, req.body.serverpassword))
+            const serverobj = await PushNewServerObject(req.body.playerlimit, req.body.ishidden, req.body.serverpassword);
+            if(serverobj.success)
             {
-                res.send("OK!")
+                await sleep(7000);
+                serverobj.process.stdout.on("data", (data) =>{
+                    console.log("data: " + data);
+                });
+                if(!serverobj.process.killed)
+                {
+                    res.send("OK!");
+                    console.log("OK!");
+                }                
+                else {
+                    res.send("ERROR:: SERVER DID NOT START?");
+                }
                 // res.sendStatus(200);
             }
             else{
@@ -149,6 +184,8 @@ try {
 
 } catch(error){
     console.error("server registration failure: "+error);
+    res.send("ERROR:: SERVER REGISTRATION FAILURE!");
+    
 }
 }
 webapp.post(defaultpostroute+"RegisterServer", (req, res) => {
@@ -161,51 +198,82 @@ webapp.post(defaultpostroute+"UnregisterServer", (req, res) => {
 
 
 
-webapp.listen(port, ()=>{
+
+
+const wdir = process.cwd()+"/DEDICATED";
+async function AppStartup() {
     RegisteredServers = Array.from({
         length: Number(process.env.MAX_ALLOWED_SERVERS)},
-    () => ({
-        "servername":null,
-        "serverport":null,
-        "playerlist":[null],
-        "playerlimit":null,
-        "serverpassword":null,
-        "ishidden":false,
-        "serverslotused":false
-    }))
+        () => ({
+            "servername":null,
+            "serverport":null,
+            "playerlist":[null],
+            "playerlimit":null,
+            "serverpassword":null,
+            "ishidden":false,
+            "serverslotused":false,
+            "serverprocess":null
+        }))
+    console.log(wdir)
+try {
+    if(!fs.existsSync(wdir))
+    {
+        fs.mkdirSync(wdir);
+    }
+    else{
+        console.log("cleaning up DEDICATED...");
+        await fs.rmSync(wdir, {recursive:true});
+        await fs.mkdirSync(wdir);
+    }
 
-    const baseservername = process.env.DEDICATED_SERVER_NAME;
-    let currport = 0;
-    RegisteredServers.forEach((element, num, arr) => {
-        element.serverport = currport+Number(process.env.SERVER_PORT_RANGE_MIN);
-        element.servername = baseservername+currport;
-        // console.log(element.servername + " | " + element.serverport)
-        currport++;
-    });
 
-    console.log(`DSCM listening on port 127.0.0.1:${port}${defaultroute}`)
+    for(bleh = 0; bleh < Number(process.env.MAX_ALLOWED_SERVERS); bleh++)
+    {
+        const dname = wdir+"/"+process.env.DEDICATED_SERVER_NAME+bleh;
+        // console.log(dname)
+        await fs.mkdirSync(dname);
+        await fs.cpSync(process.env.DEFAULT_SERVER_PACKAGE, dname, {recursive:true});
+    }
+} catch(error){
+    console.error(error);
+    process.exit();
+}
+
+
+    webapp.listen(port, ()=>{
+        const baseservername = process.env.DEDICATED_SERVER_NAME;
+        let currport = 0;
+        RegisteredServers.forEach((element, num, arr) => {
+            element.serverport = currport+Number(process.env.SERVER_PORT_RANGE_MIN);
+            element.servername = baseservername+currport;
+            // console.log(element.servername + " | " + element.serverport)
+            currport++;
+        });
+
+        console.log(`DSCM listening on port 127.0.0.1:${port}${defaultroute}`)
+    })
+}
+AppStartup();
+
+
+
+
+        // const t = nodeproc.spawn("ls", {cwd:wdir});
+        // t.stdout.on('data', (data) => {
+        //     console.log(data.toString());
+        // })
+        // t.stderr.on("data", (data) => {
+        //     console.log(data.toString())
+        // })
+
+
+process.on("SIGINT", () =>{
+    console.warn("\nCleaning on exit!")
+    fs.rm(wdir, {recursive:true});
 })
 
 
 
-async function StartCommandAssembler(port, maxp) {
-    const array = JSON.parse(process.env.START_COMMAND);
-    const array2 = JSON.parse(process.env.START_COMMAND_PARAMS);
-    let finalargs = "";
-    let argcount = 0;
-    array.forEach(element => {
-        element = element.replace("%port%", port);
-        element = element.replace("%maxp%", maxp);
-
-        if(element.search("%arg"+argcount+"%"))
-        {
-            element = element.replace("%arg"+argcount+"%", array2[argcount])
-            argcount++;
-        }
-        finalargs += element;
-    });
-    console.log("assembled cmd: " + finalargs);
-}
 
 
 // StartCommandAssembler(7001, 10)
@@ -219,5 +287,5 @@ async function StartCommandAssembler(port, maxp) {
 
 //test stuff
 // curl --json "{\"test\":\"curl\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
-// curl.exe --json "{\"playerlimit\":3,\"ishidden\":true,\"serverpassword\":\"chloe\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
+// curl.exe --json "{\"playerlimit\":3,\"ishidden\":false,\"serverpassword\":\"chloe\"}" http://51.210.247.99:4520/DSCM/post/RegisterServer
 // http://51.210.247.99:4520/DSCM/get/ServerList
