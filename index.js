@@ -58,12 +58,6 @@ function StartCommandAssembler(port, maxp) {
     array.forEach(element => {
         element = element.replace("%port%", port);
         element = element.replace("%maxp%", maxp);
-
-        if(element.search("%arg"+argcount+"%"))
-        {
-            element = element.replace("%arg"+argcount+"%", array2[argcount])
-            argcount++;
-        }
         finalargs.push(element);
     });
     return finalargs;
@@ -85,7 +79,7 @@ async function PushNewServerObject(playerlimit, hidden, pssd) {
                 element.playerlimit = playerlimit;
                 element.serverpassword = pssd;
                 element.ishidden = hidden;
-                console.log("./"+element.servername+"/"+process.env.SERVER_RUNNABLE+" "+cmd);
+                console.log("args: "+cmd);
                 element.serverprocess = nodeproc.spawn("./"+element.servername+"/"+process.env.SERVER_RUNNABLE,cmd, {cwd:wdir}).on('exit', (exit) =>{ console.error("im leaving cro: "+exit)})
                 response.process = element.serverprocess;
                 // element.serverprocess.stderr.on("data", (data) =>{
@@ -193,10 +187,30 @@ webapp.post(defaultpostroute+"RegisterServer", (req, res) => {
     ServerRequestChecker(req, res);
 });
 webapp.post(defaultpostroute+"UnregisterServer", (req, res) => {
-
+    res.statusCode(501);
 })
 
+webapp.post(defaultpostroute+"Heartbeat", (req, res) =>{
+    if(req.socket.remoteAddress == "127.0.0.1")
+    {
+        RegisteredServers.forEach(element => {
+            if(req.socket.remotePort == element.serverport)
+            {
+                element.playerlist = req.body.playerlist;
+                element.heartbeat = Number(process.env.DEFAULT_HEARTBEAT);
+                console.log(element.servername+ " is still alive!");
+            }
+        })
+        res.status(200).send("OK");
+    }
+    else {
+        res.status(405).send("GET OUT OF MY HOUSE!");
+    }
+})
 
+async function ServerHeartbeat(params) {
+    //TODO
+}
 
 
 
@@ -212,6 +226,7 @@ async function AppStartup() {
             "serverpassword":null,
             "ishidden":false,
             "serverslotused":false,
+            "heartbeat":0,
             "serverprocess":null
         }))
     console.log(wdir)
