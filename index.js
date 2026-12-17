@@ -3,7 +3,7 @@ const nodeproc = require("node:child_process");
 require("dotenv").config()
 const json = require("json");
 const helper_module = require("./helper_module");
-const { error } = require("node:console");
+const { error, profileEnd } = require("node:console");
 const fs = require("node:fs")
 
 // const testcmd = nodeproc.spawn("ls", ['-lh', '/usr']);
@@ -14,7 +14,7 @@ const fs = require("node:fs")
 
 
 const webapp = express();
-const port = process.env.PORT;
+const port = process.env.DSCM_PORT;
 const defaultroute = "/DSCM/"; //DO NOT change!
 const defaultpostroute = defaultroute+'post/';
 const defaultgetroute = defaultroute+'get/';
@@ -50,14 +50,21 @@ webapp.get(defaultgetroute+"ServerList", (req, res) => {
 
 
 
-function StartCommandAssembler(port, maxp) {
+function StartCommandAssembler(port, maxp, passd) {
     const array = JSON.parse(process.env.START_COMMAND);
-    const array2 = JSON.parse(process.env.START_COMMAND_PARAMS);
     let finalargs = [];
     let argcount = 0;
     array.forEach(element => {
         element = element.replace("%port%", port);
         element = element.replace("%maxp%", maxp);
+        if(element.search("%passd%") && passd != null)
+        {
+            element = element.replace("%passd%", passd);
+        }
+        else if(element.search("%passd%"))
+        {
+            //ignore
+        }
         finalargs.push(element);
     });
     return finalargs;
@@ -73,21 +80,21 @@ async function PushNewServerObject(playerlimit, hidden, pssd) {
             // console.log(element)
             if(element.serverslotused == false && response.success == false)
             {
-                let cmd = StartCommandAssembler(element.serverport, playerlimit);
+                let cmd = StartCommandAssembler(element.serverport, playerlimit, pssd);
                 response.success = true;
                 element.serverslotused = true;
                 element.playerlimit = playerlimit;
                 element.serverpassword = pssd;
                 element.ishidden = hidden;
                 console.log("args: "+cmd);
-                element.serverprocess = nodeproc.spawn("./"+element.servername+"/"+process.env.SERVER_RUNNABLE,cmd, {cwd:wdir}).on('exit', (exit) =>{ console.error("im leaving cro: "+exit)})
+                element.serverprocess = nodeproc.spawn("./"+element.servername+"/"+process.env.SERVER_RUNNABLE,cmd, {cwd:wdir}).on('exit', (exit) =>
+                    { 
+                        //SERVER CRASH HANDLING
+                        element.heartbeat = 0;
+                        console.error(element.servername+" exited with a code "+exit)
+                    })
                 response.process = element.serverprocess;
-                // element.serverprocess.stderr.on("data", (data) =>{
-                //     console.log("error recorded at:\n "+data.toString());
-                // })
-                // element.serverprocess.stdout.on("data", (data) =>{
-                //     console.log("info recorded at:\n "+data.toString());
-                // })
+                ServerHeartbeat(response.process, element.servername);
             }
             else {
 
@@ -146,16 +153,13 @@ try {
             if(serverobj.success)
             {
                 await sleep(7000);
-                serverobj.process.stdout.on("data", (data) =>{
-                    console.log("data: " + data);
-                });
                 if(!serverobj.process.killed)
                 {
-                    res.send("OK!");
+                    res.status(200).send("OK!");
                     console.log("OK!");
                 }                
                 else {
-                    res.send("ERROR:: SERVER DID NOT START?");
+                    res.status(500).send("ERROR:: SERVER DID NOT START?");
                 }
                 // res.sendStatus(200);
             }
@@ -208,10 +212,63 @@ webapp.post(defaultpostroute+"Heartbeat", (req, res) =>{
     }
 })
 
-async function ServerHeartbeat(params) {
-    //TODO
+
+async function ReturnServerObjectByName(Sname) {
+    let found = null;
+    RegisteredServers.forEach((element) => {
+        if(element.servername == Sname)
+        {
+            found = element;
+        }
+    })
+    if(found == null)
+    {
+        console.error("NO OBJECT FOUND FOR: "+Sname);
+        return null;
+    }
+    else {
+        return found;
+    }
 }
 
+
+/**
+ * 
+ * @param {nodeproc.ChildProcess} proc 
+ * @param {string} Sname 
+ */
+async function ServerHeartbeat(proc, Sname) {
+    console.log(Sname+" heartbeat started!");
+    let serverobj = await ReturnServerObjectByName(Sname);
+    while(!proc.killed)
+    {
+        --serverobj.heartbeat
+        if(Number(serverobj.heartbeat) < 0)
+        {
+            proc.kill();
+        }
+        await sleep(1000);        
+    }
+    console.log(Sname+" heartbeat lost!")
+    CleanServerObjectByName(Sname);
+}
+
+function CleanServerObjectByName(Sname)
+{
+    RegisteredServers.forEach((element) => {
+        if(element.servername == Sname)
+        {
+            element.serverprocess = null;
+            element.playerlist = [null];
+            element.playerlimit = null;
+            element.ishidden = false;
+            element.serverpassword = null;
+            element.serverslotused = false;
+            element.heartbeat = process.env.DEFAULT_HEARTBEAT;
+            console.log(Sname+" have been cleaned!");
+        }
+    })
+}
 
 
 const wdir = process.cwd()+"/DEDICATED";
@@ -226,7 +283,7 @@ async function AppStartup() {
             "serverpassword":null,
             "ishidden":false,
             "serverslotused":false,
-            "heartbeat":0,
+            "heartbeat":Number(process.env.DEFAULT_HEARTBEAT),
             "serverprocess":null
         }))
     console.log(wdir)
