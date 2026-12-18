@@ -1,11 +1,10 @@
 # Welcome to DSCM!
 
 i was too lazy to write ts completly so heres the few things you should know
-
-\
-\
-\
-
+<br>
+<br>
+<br>
+<br>
 ## .env file
 
 - DSCM_PORT=4520 (DSCM port)
@@ -20,9 +19,12 @@ i was too lazy to write ts completly so heres the few things you should know
 - DEFAULT_HEARTBEAT=30 (Amount of seconds before a spawned server is closed if /heartbeat wasnt triggered)
 - HEARTBEAT_CHECK=false (If false, ignore above)
 
-\
-\
-\
+<br>
+
+<br>
+
+<br>
+
 
 ## Special Start Arguments
 
@@ -32,9 +34,11 @@ i was too lazy to write ts completly so heres the few things you should know
 - %port% (Spawned server port)
 - %passd% (OPTIONAL:: Spawned server password)
 
-\
-\
-\
+<br>
+
+<br>
+
+<br>
 
 ## API
 
