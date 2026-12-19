@@ -1,7 +1,6 @@
 # Welcome to DSCM!
 
 i was too lazy to write ts completly so heres the few things you should know:
-1) run npm -i before starting for the first time
 <br>
 <br>
 <br>
