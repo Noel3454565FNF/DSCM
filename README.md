@@ -11,7 +11,7 @@ i was too lazy to write ts completly so heres the few things you should know:
 - DEFAULT_SERVER_PACKAGE="/path/to/folder" (Absolute path to your spawnable server package FOLDER)
 - SERVER_RUNNABLE="" (Asbolute path to your spawnable server EXECUTABLE)
 - DEDICATED_SERVER_NAME="FOXTROT-" (name attributed to the spawned server, also add the spawned server port at the end)
-- START_COMMAND=[""] (DOES NOT WORK CUZ IM REWRITING IT)
+- START_COMMAND=[""] (Put the starting parameters of your spawned server here, each entry must be in a seperate string READ BELOW FOR SPECIAL PARAMETERS)
 - MAX_ALLOWED_SERVERS=20 (amount of servers DSCM is allowed to run at the same time)
 - MAX_ALLOWED_PLAYERS_PER_SERVER=10 (amount of players DSCM can allow per spawned server)
 - SERVER_PORT_RANGE_MIN=7000 (Minimum port DSCM will open from)
