@@ -90,7 +90,14 @@ async function PushNewServerObject(playerlimit, hidden, pssd) {
                 element.serverprocess = nodeproc.spawn("./"+element.servername+"/"+process.env.SERVER_RUNNABLE,cmd, {cwd:wdir}).on('exit', (exit) =>
                     { 
                         //SERVER CRASH HANDLING
-                        element.heartbeat = 0;
+                        if(process.env.HEARTBEAT_CHECK)
+                        {
+                            element.heartbeat = 0;
+                        }
+                        else {
+                            element.serverprocess.kill();
+                            CleanServerObjectByName(element.servername);
+                        }
                         console.error(element.servername+" exited with a code "+exit)
                     })
                 response.process = element.serverprocess;
